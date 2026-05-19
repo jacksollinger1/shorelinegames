@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>HPHS Shoreline Games</title>
+<meta name="description" content="Play DailyWord, Mini Crossword, and Connections — daily word games from HPHS Shoreline." />
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+<!-- Tailwind Play CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,typography"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          display: ['Fraunces', 'ui-serif', 'Georgia', 'serif'],
+          sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        },
+        colors: {
+          paper:   '#FAF8F3',
+          ink:     '#1A1A1A',
+          navy:    '#0B2B5C',
+          navyhi:  '#143C7A',
+          maroon:  '#7A1F2B',
+          rule:    '#E5E0D5',
+          softink: '#5C5751',
+          tile: {
+            correct: '#5A9A3D',
+            present: '#C9A227',
+            absent:  '#6B6660',
+            empty:   '#D9D4C7',
+          },
+          cat: {
+            yellow: '#F2C94C',
+            green:  '#7BB661',
+            blue:   '#6FA8DC',
+            purple: '#B084CC',
+          },
+        },
+        boxShadow: {
+          card: '0 1px 0 rgba(0,0,0,0.04), 0 8px 24px -12px rgba(11,43,92,0.18)',
+        },
+        keyframes: {
+          'fade-in': { '0%': { opacity: 0, transform: 'translateY(6px)' }, '100%': { opacity: 1, transform: 'translateY(0)' } },
+          'pop':     { '0%,100%': { transform: 'scale(1)' }, '50%': { transform: 'scale(1.08)' } },
+          'shake':   { '0%,100%': { transform: 'translateX(0)' }, '20%': { transform: 'translateX(-6px)' }, '40%': { transform: 'translateX(6px)' }, '60%': { transform: 'translateX(-4px)' }, '80%': { transform: 'translateX(4px)' } },
+          'flip':    { '0%': { transform: 'rotateX(0)' }, '50%': { transform: 'rotateX(90deg)' }, '100%': { transform: 'rotateX(0)' } },
+          'slide-up':{ '0%': { transform: 'translateY(8px)', opacity: 0 }, '100%': { transform: 'translateY(0)', opacity: 1 } },
+        },
+        animation: {
+          'fade-in': 'fade-in .35s ease-out both',
+          'pop':     'pop .15s ease-out',
+          'shake':   'shake .45s ease-in-out',
+          'flip':    'flip .55s ease-in-out both',
+          'slide-up':'slide-up .35s ease-out both',
+        },
+      },
+    },
+    safelist: [
+      'bg-cat-yellow','bg-cat-green','bg-cat-blue','bg-cat-purple',
+      'bg-tile-correct','bg-tile-present','bg-tile-absent','bg-tile-empty',
+    ],
+  };
+</script>
+
+<style>
+  html, body { background: #FAF8F3; color: #1A1A1A; }
+  body { font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .font-display { font-family: 'Fraunces', Georgia, serif; }
+  :focus-visible { outline: 2px solid #0B2B5C; outline-offset: 2px; border-radius: 4px; }
+  .game-card { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+  .game-card:hover { transform: translateY(-3px); border-color: #0B2B5C; }
+  .xw-cell input { caret-color: #0B2B5C; }
+  /* hide number-input arrows on crossword inputs */
+  .xw-cell input::-webkit-outer-spin-button,
+  .xw-cell input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+</style>
+</head>
+<body class="min-h-screen">
+
+<div id="root"></div>
+
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script type="module">
+  import htm from 'https://unpkg.com/htm@3.1.1/dist/htm.module.js';
+  const html = htm.bind(React.createElement);
+  const { useState, useEffect, useMemo, useCallback, useRef } = React;
+
+  /* ---------- icons ---------- */
+  const Icon = (path, props = {}) => html`
+    <svg xmlns="http://www.w3.org/2000/svg" width=${props.size || 20} height=${props.size || 20}
+         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" class=${props.className || ''} aria-hidden="true">${path}</svg>`;
+  const IconType  = (p)=>Icon(html`<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>`,p);
+  const IconGrid  = (p)=>Icon(html`<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>`,p);
+  const IconLink  = (p)=>Icon(html`<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>`,p);
+  const IconArrow = (p)=>Icon(html`<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>`,p);
+  const IconBack  = (p)=>Icon(html`<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>`,p);
+  const IconPaper = (p)=>Icon(html`<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>`,p);
+  const IconX     = (p)=>Icon(html`<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>`,p);
+  const IconShuffle = (p)=>Icon(html`<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>`,p);
+  const IconShare = (p)=>Icon(html`<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>`,p);
+
+  /* ---------- hash router ---------- */
+  function useHashRoute() {
+    const get = () => window.location.hash.replace(/^#\/?/, '');
+    const [route, setRoute] = useState(get());
+    useEffect(() => {
+      const onHash = () => setRoute(get());
+      window.addEventListener('hashchange', onHash);
+      return () => window.removeEventListener('hashchange', onHash);
+    }, []);
+    const navigate = (to) => { window.location.hash = '/' + to.replace(/^\//, ''); window.scrollTo({ top: 0 }); };
+    return [route, navigate];
+  }
+
+  /* ---------- daily index (same puzzle for everyone, per day) ---------- */
+  const dayIndex = () => Math.floor((Date.now() - new Date(2024,0,1).getTime()) / 86400000);
+  const todayKey = () => new Date().toISOString().slice(0,10);
+
+  /* ---------- shared chrome ---------- */
+  function GameNav({ onBack, title, subtitle }) {
+    return html`
+      <header class="sticky top-0 z-30 bg-paper/85 backdrop-blur border-b border-rule">
+        <div class="mx-auto max-w-3xl px-4 h-14 flex items-center justify-between gap-3">
+          <button onClick=${onBack} class="inline-flex items-center gap-1.5 text-sm text-softink hover:text-ink transition">
+            ${IconBack({ size: 18 })}<span>All Games</span>
+          </button>
+          <div class="text-center leading-tight">
+            <div class="font-display font-bold text-lg text-ink">${title}</div>
+            ${subtitle ? html`<div class="text-[10px] uppercase tracking-[0.22em] text-softink">${subtitle}</div>` : null}
+          </div>
+          <div class="text-navy">${IconPaper({ size: 20 })}</div>
+        </div>
+      </header>`;
+  }
+
+  function Modal({ open, onClose, children }) {
+    if (!open) return null;
+    return html`
+      <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/50 animate-fade-in" onClick=${onClose}>
+        <div class="bg-paper border border-rule rounded-xl max-w-sm w-full p-6 shadow-card relative" onClick=${(e)=>e.stopPropagation()}>
+          <button onClick=${onClose} class="absolute top-3 right-3 text-softink hover:text-ink">${IconX({size:18})}</button>
+          ${children}
+        </div>
+      </div>`;
+  }
+
+  /* ============================================================
+     DAILYWORD
+     ============================================================ */
+  const WORDS = ['SHORE','PAPER','PRESS','SCOOP','BYLINE'.slice(0,5),'NEWSY'.slice(0,5),'DRAFT','PROSE','QUILL','TYPED','PRINT','EDITS','TITLE','BRIEF','COVER','MEDIA','RADIO','STAGE','CHAIR','CLASS','GRADE','BELLS','LOCKR'.slice(0,5),'PROMS'.slice(0,5),'SPORT','TEAMS','COACH','FIELD','TRACK','GYMSY'.slice(0,5)];
+  const VALID = new Set([...WORDS,'HELLO','WORLD','ABOUT','OTHER','THEIR','THERE','WHICH','THINK','WOULD','COULD','SHOULD','HOUSE','WATER','LIGHT','HEART','MUSIC','STORY','PLACE','GREAT','SMALL','LARGE','HAPPY','LEARN','TEACH','LUNCH','BOOKS','DESKS','PAGER','WRITE','SPELL']);
+
+  function dailyWord() {
+    const override = new URLSearchParams(location.search).get('word');
+    if (override && override.length === 5) return override.toUpperCase();
+    return WORDS[dayIndex() % WORDS.length].toUpperCase();
+  }
+
+  function scoreGuess(guess, answer) {
+    const res = Array(5).fill('absent');
+    const a = answer.split(''); const g = guess.split('');
+    const used = Array(5).fill(false);
+    g.forEach((c,i) => { if (a[i] === c) { res[i] = 'correct'; used[i] = true; } });
+    g.forEach((c,i) => {
+      if (res[i] === 'correct') return;
+      const idx = a.findIndex((x,j) => x === c && !used[j]);
+      if (idx !== -1) { res[i] = 'present'; used[idx] = true; }
+    });
+    return res;
+  }
+
+  function DailyWord({ navigate }) {
+    const answer = useMemo(dailyWord, []);
+    const storeKey = `hphs:dailyword:${todayKey()}`;
+    const [guesses, setGuesses] = useState(() => {
+      try { return JSON.parse(localStorage.getItem(storeKey))?.guesses || []; } catch { return []; }
+    });
+    const [current, setCurrent] = useState('');
+    const [shake, setShake] = useState(false);
+    const [msg, setMsg] = useState('');
+    const [showResult, setShowResult] = useState(false);
+
+    const scored = useMemo(() => guesses.map(g => ({ word: g, score: scoreGuess(g, answer) })), [guesses, answer]);
+    const solved = scored.some(s => s.word === answer);
+    const done = solved || guesses.length >= 6;
+
+    useEffect(() => {
+      localStorage.setItem(storeKey, JSON.stringify({ guesses, answer }));
+      if (done) setTimeout(() => setShowResult(true), 600);
+    }, [guesses, done]);
+
+    const keyState = useMemo(() => {
+      const s = {};
+      scored.forEach(({ word, score }) => word.split('').forEach((c,i) => {
+        const cur = s[c]; const next = score[i];
+        const rank = { correct: 3, present: 2, absent: 1 };
+        if (!cur || rank[next] > rank[cur]) s[c] = next;
+      }));
+      return s;
+    }, [scored]);
+
+    const onKey = useCallback((k) => {
+      if (done) return;
+      if (k === 'ENTER') {
+        if (current.length !== 5) { setMsg('Need 5 letters'); setShake(true); setTimeout(()=>setShake(false),450); return; }
+        if (!VALID.has(current) && current !== answer) { setMsg('Not in word list'); setShake(true); setTimeout(()=>setShake(false),450); return; }
+        setGuesses(g => [...g, current]); setCurrent(''); setMsg('');
+      } else if (k === 'BACK') {
+        setCurrent(c => c.slice(0,-1));
+      } else if (/^[A-Z]$/.test(k) && current.length < 5) {
+        setCurrent(c => c + k);
+      }
+    }, [current, done, answer]);
+
+    useEffect(() => {
+      const h = (e) => {
+        if (e.key === 'Enter') onKey('ENTER');
+        else if (e.key === 'Backspace') onKey('BACK');
+        else if (/^[a-zA-Z]$/.test(e.key)) onKey(e.key.toUpperCase());
+      };
+      window.addEventListener('keydown', h);
+      return () => window.removeEventListener('keydown', h);
+    }, [onKey]);
+
+    const rows = [];
+    for (let i = 0; i < 6; i++) {
+      if (i < scored.length) rows.push({ word: scored[i].word, score: scored[i].score, locked: true });
+      else if (i === scored.length && !done) rows.push({ word: current.padEnd(5,' '), score: null, active: true });
+      else rows.push({ word: '     ', score: null });
+    }
+
+    const tileColor = (s) => s === 'correct' ? 'bg-tile-correct text-white border-tile-correct'
+                          : s === 'present' ? 'bg-tile-present text-white border-tile-present'
+                          : s === 'absent'  ? 'bg-tile-absent text-white border-tile-absent'
+                          : 'bg-transparent border-rule text-ink';
+
+    const KEYS = [['Q','W','E','R','T','Y','U','I','O','P'],['A','S','D','F','G','H','J','K','L'],['ENTER','Z','X','C','V','B','N','M','BACK']];
+    const keyClr = (k) => {
+      const s = keyState[k];
+      if (s === 'correct') return 'bg-tile-correct text-white';
+      if (s === 'present') return 'bg-tile-present text-white';
+      if (s === 'absent')  return 'bg-tile-absent text-white';
+      return 'bg-white text-ink border border-rule';
+    };
+
+    const shareText = () => {
+      const head = `HPHS DailyWord ${guesses.length}/6`;
+      const grid = scored.map(s => s.score.map(x => x==='correct'?'🟩':x==='present'?'🟨':'⬛').join('')).join('\n');
+      return `${head}\n${grid}`;
+    };
+
+    return html`
+      <div class="min-h-screen flex flex-col">
+        <${GameNav} title="DailyWord" subtitle="Six tries, five letters" onBack=${() => navigate('')}/>
+        <main class="flex-1 flex flex-col items-center px-4 pt-6 pb-6 max-w-md w-full mx-auto">
+          ${msg ? html`<div class="mb-3 text-sm bg-ink text-paper px-3 py-1.5 rounded-md animate-fade-in">${msg}</div>` : null}
+          <div class=${`grid gap-1.5 mb-6 ${shake ? 'animate-shake' : ''}`}>
+            ${rows.map((row, ri) => html`
+              <div key=${ri} class="flex gap-1.5">
+                ${row.word.split('').map((c, ci) => html`
+                  <div key=${ci} class=${`h-14 w-14 sm:h-16 sm:w-16 border-2 rounded-md flex items-center justify-center font-display text-2xl font-bold uppercase ${tileColor(row.score?.[ci])} ${row.active && c !== ' ' ? 'border-ink/40 animate-pop' : ''}`}>
+                    ${c === ' ' ? '' : c}
+                  </div>`)}
+              </div>`)}
+          </div>
+
+          <div class="w-full space-y-1.5">
+            ${KEYS.map((row, ri) => html`
+              <div key=${ri} class="flex justify-center gap-1">
+                ${row.map(k => html`
+                  <button key=${k} onClick=${() => onKey(k)}
+                    class=${`h-12 ${k.length>1?'px-3 text-xs':'w-8 sm:w-9'} rounded-md font-semibold uppercase ${keyClr(k)} active:scale-95 transition`}>
+                    ${k === 'BACK' ? '⌫' : k}
+                  </button>`)}
+              </div>`)}
+          </div>
+        </main>
+
+        <${Modal} open=${showResult} onClose=${()=>setShowResult(false)}>
+          <div class="text-center">
+            <div class="font-display text-2xl font-bold">${solved ? 'Nice work!' : 'So close.'}</div>
+            <div class="text-softink text-sm mt-1">${solved ? `Solved in ${guesses.length}/6` : `The word was ${answer}`}</div>
+            <pre class="my-4 text-lg leading-tight">${scored.map(s => s.score.map(x => x==='correct'?'🟩':x==='present'?'🟨':'⬛').join('')).join('\n')}</pre>
+            <button onClick=${() => {
+              const t = shareText();
+              if (navigator.share) navigator.share({ text: t }).catch(()=>{});
+              else navigator.clipboard?.writeText(t).then(() => setMsg('Copied to clipboard'));
+            }} class="inline-flex items-center gap-2 bg-navy text-white px-4 py-2 rounded-md font-semibold hover:bg-navyhi transition">
+              ${IconShare({size:16})} Share result
+            </button>
+          </div>
+        <//>
+      </div>`;
+  }
+
+  /* ============================================================
+     MINI CROSSWORD — 5x5
+     ============================================================ */
+  // Editable puzzle: '.' = block, letter = solution
+  const XW_PUZZLES = [
+    {
+      grid: [
+        ['S','H','O','R','E'],
+        ['T','E','A','C','H'],
+        ['A','L','T','E','R'],
+        ['R','I','S','E','.'],
+        ['S','X','.','.','.'],
+      ],
+      across: { 1: 'Where the Shoreline gets its name', 6: 'What a professor does', 7: 'Modify or change', 9: 'Sun ___ (morning event)' },
+      down:   { 1: 'Famous for headlines', 2: 'Greeting before "there"', 3: 'Cereal grain', 4: 'Trophy-worthy throw', 5: 'Listen carefully' },
+    },
+  ];
+  // Use a cleaner solvable mini:
+  const MINI = {
+    grid: [
+      ['P','A','P','E','R'],
+      ['I','D','E','A','S'],
+      ['L','I','N','E','.'],
+      ['E','D','.','.','.'],
+      ['.','.','.','.','.'],
+    ],
+    clues: {
+      across: { 1: 'What you read at HPHS', 6: 'Brainstorm output', 7: 'Newspaper column', 8: 'Past-tense "ed."' },
+      down:   { 1: 'Stack of ___ (laundry)', 2: 'Promotional message', 3: 'Pencil ___', 4: 'Calmness; peace', 5: 'SOS signal' },
+    },
+  };
+
+  function buildXW(grid) {
+    const R = grid.length, C = grid[0].length;
+    const isBlock = (r,c) => r<0||c<0||r>=R||c>=C||grid[r][c]==='.';
+    const nums = Array.from({length:R},()=>Array(C).fill(0));
+    const acrossStarts = {}, downStarts = {};
+    let n = 1;
+    for (let r=0;r<R;r++) for (let c=0;c<C;c++) {
+      if (isBlock(r,c)) continue;
+      const startA = isBlock(r,c-1) && !isBlock(r,c+1);
+      const startD = isBlock(r-1,c) && !isBlock(r+1,c);
+      if (startA || startD) {
+        nums[r][c] = n;
+        if (startA) acrossStarts[n] = { r, c };
+        if (startD) downStarts[n]   = { r, c };
+        n++;
+      }
+    }
+    return { R, C, isBlock, nums, acrossStarts, downStarts };
+  }
+
+  function Crossword({ navigate }) {
+    const puzzle = MINI;
+    const meta = useMemo(() => buildXW(puzzle.grid), []);
+    const { R, C, isBlock, nums, acrossStarts, downStarts } = meta;
+    const storeKey = `hphs:crossword:${todayKey()}`;
+
+    const [cells, setCells] = useState(() => {
+      try { const s = JSON.parse(localStorage.getItem(storeKey)); if (s?.length === R) return s; } catch {}
+      return Array.from({length:R},()=>Array(C).fill(''));
+    });
+    const [cur, setCur] = useState(() => {
+      for (let r=0;r<R;r++) for (let c=0;c<C;c++) if (!isBlock(r,c)) return { r, c };
+      return { r:0, c:0 };
+    });
+    const [dir, setDir] = useState('across');
+    const [showResult, setShowResult] = useState(false);
+    const [status, setStatus] = useState('');
+
+    useEffect(() => { localStorage.setItem(storeKey, JSON.stringify(cells)); }, [cells]);
+
+    const wordCells = useMemo(() => {
+      const out = [];
+      if (dir === 'across') {
+        let c = cur.c; while (c>0 && !isBlock(cur.r,c-1)) c--;
+        while (c<C && !isBlock(cur.r,c)) { out.push({r:cur.r,c}); c++; }
+      } else {
+        let r = cur.r; while (r>0 && !isBlock(r-1,cur.c)) r--;
+        while (r<R && !isBlock(r,cur.c)) { out.push({r,c:cur.c}); r++; }
+      }
+      return out;
+    }, [cur, dir]);
+
+    const activeNum = useMemo(() => {
+      const first = wordCells[0]; if (!first) return null;
+      return nums[first.r][first.c];
+    }, [wordCells, nums]);
+
+    const setCell = (r,c,v) => setCells(prev => {
+      const next = prev.map(row => row.slice()); next[r][c] = v.toUpperCase().slice(0,1); return next;
+    });
+
+    const advance = (r,c) => {
+      const w = wordCells; const i = w.findIndex(x => x.r===r && x.c===c);
+      const nx = w[i+1]; if (nx) setCur(nx);
+    };
+    const retreat = (r,c) => {
+      const w = wordCells; const i = w.findIndex(x => x.r===r && x.c===c);
+      const pv = w[i-1]; if (pv) setCur(pv);
+    };
+
+    useEffect(() => {
+      const h = (e) => {
+        if (e.key === 'Backspace') {
+          e.preventDefault();
+          if (cells[cur.r][cur.c]) setCell(cur.r,cur.c,'');
+          else retreat(cur.r, cur.c);
+        } else if (e.key === 'ArrowRight') setCur(p => ({...p, c: Math.min(C-1, p.c+1)}));
+        else if (e.key === 'ArrowLeft')  setCur(p => ({...p, c: Math.max(0, p.c-1)}));
+        else if (e.key === 'ArrowDown')  setCur(p => ({...p, r: Math.min(R-1, p.r+1)}));
+        else if (e.key === 'ArrowUp')    setCur(p => ({...p, r: Math.max(0, p.r-1)}));
+        else if (e.key === ' ') { e.preventDefault(); setDir(d => d==='across'?'down':'across'); }
+        else if (/^[a-zA-Z]$/.test(e.key)) {
+          setCell(cur.r, cur.c, e.key);
+          advance(cur.r, cur.c);
+        }
+      };
+      window.addEventListener('keydown', h);
+      return () => window.removeEventListener('keydown', h);
+    }, [cur, cells, wordCells]);
+
+    const onCellClick = (r,c) => {
+      if (isBlock(r,c)) return;
+      if (cur.r === r && cur.c === c) setDir(d => d==='across'?'down':'across');
+      else setCur({r,c});
+    };
+
+    const check = () => {
+      let ok = true, anyFilled = false;
+      for (let r=0;r<R;r++) for (let c=0;c<C;c++) {
+        if (isBlock(r,c)) continue;
+        if (cells[r][c]) anyFilled = true;
+        if (cells[r][c] !== puzzle.grid[r][c]) ok = false;
+      }
+      if (!anyFilled) { setStatus('Start filling in cells first'); return; }
+      if (ok) { setStatus(''); setShowResult(true); }
+      else setStatus('Not quite — keep going');
+    };
+    const reveal = () => {
+      setCells(puzzle.grid.map(row => row.map(c => c === '.' ? '' : c)));
+      setStatus(''); setShowResult(true);
+    };
+
+    const isInActiveWord = (r,c) => wordCells.some(x => x.r===r && x.c===c);
+    const activeClue = activeNum != null ? puzzle.clues[dir][activeNum] : null;
+
+    return html`
+      <div class="min-h-screen flex flex-col">
+        <${GameNav} title="Mini Crossword" subtitle="5 × 5" onBack=${()=>navigate('')}/>
+        <main class="flex-1 px-4 pt-4 pb-8 max-w-3xl w-full mx-auto">
+          ${activeClue ? html`
+            <div class="bg-navy/5 border border-navy/20 rounded-md px-3 py-2 mb-3 text-sm">
+              <span class="font-bold text-navy">${activeNum} ${dir.toUpperCase()}</span>
+              <span class="text-ink ml-2">${activeClue}</span>
+            </div>` : null}
+
+          <div class="flex flex-col items-center mb-4">
+            <div class="grid gap-0.5 bg-ink p-0.5 rounded-sm" style="grid-template-columns: repeat(${C}, minmax(0,1fr));">
+              ${cells.flatMap((row, r) => row.map((v, c) => {
+                if (isBlock(r,c)) return html`<div key=${`${r}-${c}`} class="h-14 w-14 sm:h-16 sm:w-16 bg-ink"></div>`;
+                const active = cur.r===r && cur.c===c;
+                const inWord = isInActiveWord(r,c);
+                const num = nums[r][c];
+                return html`
+                  <button key=${`${r}-${c}`} onClick=${()=>onCellClick(r,c)}
+                    class=${`relative h-14 w-14 sm:h-16 sm:w-16 ${active?'bg-tile-present/40':inWord?'bg-navy/15':'bg-white'} text-ink font-display font-bold text-xl flex items-center justify-center`}>
+                    ${num ? html`<span class="absolute top-0.5 left-1 text-[9px] font-sans font-semibold text-softink">${num}</span>` : null}
+                    ${v}
+                  </button>`;
+              }))}
+            </div>
+            <div class="flex gap-2 mt-4">
+              <button onClick=${check} class="px-4 py-2 rounded-md bg-navy text-white font-semibold hover:bg-navyhi">Check</button>
+              <button onClick=${reveal} class="px-4 py-2 rounded-md border border-rule text-ink hover:bg-white">Reveal</button>
+              <button onClick=${()=>setDir(d=>d==='across'?'down':'across')} class="px-4 py-2 rounded-md border border-rule text-ink hover:bg-white">Switch dir</button>
+            </div>
+            ${status ? html`<div class="text-sm text-maroon mt-2">${status}</div>` : null}
+          </div>
+
+          <div class="grid sm:grid-cols-2 gap-4 mt-4">
+            ${['across','down'].map(d => html`
+              <div key=${d}>
+                <div class="font-display font-bold text-lg mb-2 uppercase text-navy">${d}</div>
+                <ol class="space-y-1.5">
+                  ${Object.entries(puzzle.clues[d]).map(([n, txt]) => html`
+                    <li key=${n} class=${`text-sm flex gap-2 cursor-pointer rounded px-2 py-1 ${activeNum==+n && dir===d ? 'bg-navy/10' : 'hover:bg-white'}`}
+                      onClick=${() => {
+                        const starts = d==='across' ? acrossStarts : downStarts;
+                        const s = starts[+n]; if (s) { setCur(s); setDir(d); }
+                      }}>
+                      <span class="font-semibold text-softink w-6">${n}.</span><span>${txt}</span>
+                    </li>`)}
+                </ol>
+              </div>`)}
+          </div>
+        </main>
+
+        <${Modal} open=${showResult} onClose=${()=>setShowResult(false)}>
+          <div class="text-center">
+            <div class="font-display text-2xl font-bold">Solved!</div>
+            <div class="text-softink text-sm mt-1">Mini Crossword complete.</div>
+            <button onClick=${()=>setShowResult(false)} class="mt-4 px-4 py-2 rounded-md bg-navy text-white font-semibold hover:bg-navyhi">Close</button>
+          </div>
+        <//>
+      </div>`;
+  }
+
+  /* ============================================================
+     CONNECTIONS
+     ============================================================ */
+  const CONN_PUZZLES = [
+    {
+      groups: [
+        { name: 'School supplies', color: 'cat-yellow', words: ['PENCIL','BINDER','ERASER','RULER'] },
+        { name: 'Newspaper jobs',  color: 'cat-green',  words: ['EDITOR','WRITER','REPORTER','COPYEDITOR'.slice(0,8)] },
+        { name: 'School sports',   color: 'cat-blue',   words: ['SOCCER','TENNIS','TRACK','LACROSSE'] },
+        { name: 'Hidden "INK"',    color: 'cat-purple', words: ['THINK','BLINK','PINKIE','STINKY'] },
+      ],
+    },
+  ];
+
+  function shuffle(arr) { const a = arr.slice(); for (let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+  function Connections({ navigate }) {
+    const puzzle = CONN_PUZZLES[dayIndex() % CONN_PUZZLES.length];
+    const allWords = useMemo(() => puzzle.groups.flatMap(g => g.words), []);
+    const storeKey = `hphs:connections:${todayKey()}`;
+
+    const [solved, setSolved] = useState(() => {
+      try { return JSON.parse(localStorage.getItem(storeKey))?.solved || []; } catch { return []; }
+    });
+    const [order, setOrder]   = useState(() => {
+      try { const s = JSON.parse(localStorage.getItem(storeKey)); if (s?.order) return s.order; } catch {}
+      return shuffle(allWords);
+    });
+    const [selected, setSelected] = useState([]);
+    const [mistakes, setMistakes] = useState(() => {
+      try { return JSON.parse(localStorage.getItem(storeKey))?.mistakes ?? 4; } catch { return 4; }
+    });
+    const [history, setHistory] = useState(() => {
+      try { return JSON.parse(localStorage.getItem(storeKey))?.history || []; } catch { return []; }
+    });
+    const [msg, setMsg] = useState('');
+    const [shake, setShake] = useState(false);
+    const [showResult, setShowResult] = useState(false);
+
+    useEffect(() => {
+      localStorage.setItem(storeKey, JSON.stringify({ solved, order, mistakes, history }));
+    }, [solved, order, mistakes, history]);
+
+    const remainingWords = order.filter(w => !solved.find(g => g.words.includes(w)));
+    const done = solved.length === 4 || mistakes === 0;
+    useEffect(() => { if (done) setTimeout(()=>setShowResult(true), 600); }, [done]);
+
+    const toggle = (w) => {
+      if (done) return;
+      setSelected(s => s.includes(w) ? s.filter(x=>x!==w) : s.length<4 ? [...s, w] : s);
+    };
+
+    const submit = () => {
+      if (selected.length !== 4) return;
+      const colorOfWord = (w) => puzzle.groups.findIndex(g => g.words.includes(w));
+      setHistory(h => [...h, selected.map(colorOfWord)]);
+      const match = puzzle.groups.find(g => selected.every(w => g.words.includes(w)));
+      if (match) {
+        setSolved(s => [...s, match]);
+        setSelected([]); setMsg('');
+      } else {
+        const counts = puzzle.groups.map(g => selected.filter(w => g.words.includes(w)).length);
+        const oneAway = counts.includes(3);
+        setMsg(oneAway ? 'One away…' : 'Not quite');
+        setShake(true); setTimeout(()=>setShake(false),450);
+        setMistakes(m => Math.max(0, m-1));
+        setTimeout(()=>setSelected([]), 600);
+      }
+    };
+
+    const onShuffle = () => setOrder(o => shuffle(o));
+    const onDeselect = () => setSelected([]);
+
+    // Reveal remaining on game over (lose)
+    useEffect(() => {
+      if (mistakes === 0 && solved.length < 4) {
+        const remaining = puzzle.groups.filter(g => !solved.includes(g));
+        let i = 0;
+        const t = setInterval(() => {
+          setSolved(s => [...s, remaining[i]]);
+          i++;
+          if (i >= remaining.length) clearInterval(t);
+        }, 400);
+      }
+    }, [mistakes]);
+
+    const colorClass = (c) => ({
+      'cat-yellow':'bg-cat-yellow','cat-green':'bg-cat-green','cat-blue':'bg-cat-blue','cat-purple':'bg-cat-purple'
+    }[c]);
+
+    const shareText = () => {
+      const map = ['🟨','🟩','🟦','🟪'];
+      const head = `HPHS Connections ${solved.length === 4 ? '✓' : '✗'} (${4-mistakes} mistakes)`;
+      const body = history.map(row => row.map(i => map[i]).join('')).join('\n');
+      return `${head}\n${body}`;
+    };
+
+    return html`
+      <div class="min-h-screen flex flex-col">
+        <${GameNav} title="Connections" subtitle="Find four groups of four" onBack=${()=>navigate('')}/>
+        <main class="flex-1 px-4 pt-4 pb-8 max-w-xl w-full mx-auto">
+          <div class="space-y-2 mb-3">
+            ${solved.map(g => html`
+              <div key=${g.name} class=${`rounded-md px-3 py-3 text-center text-ink ${colorClass(g.color)} animate-slide-up`}>
+                <div class="text-[10px] uppercase tracking-[0.22em] font-semibold opacity-80">${g.name}</div>
+                <div class="font-display font-bold tracking-wide">${g.words.join(' · ')}</div>
+              </div>`)}
+          </div>
+
+          ${remainingWords.length > 0 ? html`
+            <div class=${`grid grid-cols-4 gap-1.5 sm:gap-2 ${shake ? 'animate-shake' : ''}`}>
+              ${remainingWords.map(w => html`
+                <button key=${w} onClick=${()=>toggle(w)} disabled=${done}
+                  class=${`h-16 sm:h-20 rounded-md font-semibold text-[11px] sm:text-sm uppercase tracking-wide transition ${
+                    selected.includes(w) ? 'bg-ink text-paper' : 'bg-white border border-rule text-ink hover:border-navy'
+                  }`}>${w}</button>`)}
+            </div>` : null}
+
+          <div class="mt-4 flex items-center justify-between">
+            <div class="flex items-center gap-2 text-sm text-softink">
+              <span>Mistakes:</span>
+              ${[0,1,2,3].map(i => html`
+                <span key=${i} class=${`h-2.5 w-2.5 rounded-full ${i < mistakes ? 'bg-ink' : 'bg-rule'}`}></span>`)}
+            </div>
+            ${msg ? html`<div class="text-sm text-maroon">${msg}</div>` : null}
+          </div>
+
+          <div class="mt-4 flex flex-wrap gap-2 justify-center">
+            <button onClick=${onShuffle} disabled=${done} class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-rule text-sm font-semibold hover:bg-white disabled:opacity-50">
+              ${IconShuffle({size:14})} Shuffle
+            </button>
+            <button onClick=${onDeselect} disabled=${done || selected.length===0} class="px-4 py-2 rounded-full border border-rule text-sm font-semibold hover:bg-white disabled:opacity-50">
+              Deselect
+            </button>
+            <button onClick=${submit} disabled=${selected.length !== 4 || done}
+              class="px-5 py-2 rounded-full bg-navy text-white text-sm font-semibold hover:bg-navyhi disabled:opacity-40 disabled:cursor-not-allowed">
+              Submit
+            </button>
+          </div>
+        </main>
+
+        <${Modal} open=${showResult} onClose=${()=>setShowResult(false)}>
+          <div class="text-center">
+            <div class="font-display text-2xl font-bold">${solved.length===4 && mistakes>0 ? 'Solved!' : 'Next time.'}</div>
+            <div class="text-softink text-sm mt-1">${mistakes>0 ? `${4-mistakes} mistakes used` : 'Out of mistakes'}</div>
+            <pre class="my-4 text-lg leading-tight">${history.map(row => row.map(i => ['🟨','🟩','🟦','🟪'][i]).join('')).join('\n')}</pre>
+            <button onClick=${() => {
+              const t = shareText();
+              if (navigator.share) navigator.share({ text: t }).catch(()=>{});
+              else navigator.clipboard?.writeText(t).then(()=>setMsg('Copied to clipboard'));
+            }} class="inline-flex items-center gap-2 bg-navy text-white px-4 py-2 rounded-md font-semibold hover:bg-navyhi transition">
+              ${IconShare({size:16})} Share result
+            </button>
+          </div>
+        <//>
+      </div>`;
+  }
+
+  /* ============================================================
+     HUB
+     ============================================================ */
+  const GAMES = [
+    {
+      id: 'dailyword', title: 'DailyWord', tagline: "Today's word",
+      desc: 'Six guesses. Five letters. One school-themed word, fresh every day.',
+      accent: 'bg-tile-correct', Icon: IconType,
+      preview: html`
+        <div class="flex gap-1.5">
+          ${['S','H','O','R','E'].map((l,i) => html`
+            <div key=${i} class=${`h-9 w-9 rounded-md flex items-center justify-center text-white font-bold text-sm ${
+              [0,3].includes(i) ? 'bg-tile-correct' : i===2 ? 'bg-tile-present' : 'bg-tile-absent'
+            }`}>${l}</div>`)}
+        </div>`,
+    },
+    {
+      id: 'crossword', title: 'Mini Crossword', tagline: '5 × 5',
+      desc: 'A bite-sized crossword with school-themed clues. Click a cell to start.',
+      accent: 'bg-navy', Icon: IconGrid,
+      preview: html`
+        <div class="grid grid-cols-5 gap-0.5">
+          ${['X','.','X','.','X','X','X','X','.','X','.','X','.','X','.','X','.','X','X','X','X','.','X','.','X']
+            .map((v,i) => html`<div key=${i} class=${`h-5 w-5 ${v==='X'?'bg-white border border-ink/70':'bg-ink'}`}></div>`)}
+        </div>`,
+    },
+    {
+      id: 'connections', title: 'Connections', tagline: 'Find the four',
+      desc: 'Sort 16 words into 4 secret categories. Four mistakes allowed.',
+      accent: 'bg-maroon', Icon: IconLink,
+      preview: html`
+        <div class="grid grid-cols-4 gap-1">
+          ${['cat-yellow','cat-green','cat-blue','cat-purple'].flatMap(c => [0,1,2,3].map(i => html`
+            <div key=${c+i} class=${`h-4 w-8 rounded-sm bg-${c}`}></div>`))}
+        </div>`,
+    },
+  ];
+
+  function Hub({ navigate }) {
+    return html`
+      <div class="animate-fade-in">
+        <main class="mx-auto max-w-5xl px-4 pt-6 sm:pt-8 pb-16">
+          <section class="mb-8">
+            <div class="flex items-baseline justify-between">
+              <h2 class="font-display text-2xl sm:text-3xl font-bold text-ink">Today's Puzzles</h2>
+              <span class="text-[11px] uppercase tracking-[0.22em] text-softink">Pick a game</span>
+            </div>
+            <p class="text-softink text-sm sm:text-base mt-2 max-w-2xl">
+              Three puzzles from the Shoreline newsroom. No accounts, no ads — just a quick mental warm-up between bells.
+            </p>
+          </section>
+
+          <div class="grid gap-4 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            ${GAMES.map(g => html`
+              <button key=${g.id} onClick=${()=>navigate(g.id)}
+                class="game-card group text-left bg-white border border-rule rounded-xl p-5 sm:p-6 shadow-card flex flex-col gap-4 focus:outline-none">
+                <div class="flex items-center justify-between">
+                  <div class=${`h-10 w-10 rounded-lg text-white flex items-center justify-center ${g.accent}`}>
+                    <${g.Icon} size=${22}/>
+                  </div>
+                  <span class="text-[10px] uppercase tracking-[0.22em] text-softink">${g.tagline}</span>
+                </div>
+                <div class="flex-1">
+                  <div class="font-display text-2xl font-bold text-ink leading-tight">${g.title}</div>
+                  <p class="mt-1.5 text-sm text-softink">${g.desc}</p>
+                </div>
+                <div class="flex items-center justify-between pt-3 border-t border-rule">
+                  ${g.preview}
+                  <span class="inline-flex items-center gap-1 text-sm font-semibold text-navy group-hover:gap-2 transition-all">
+                    Play ${IconArrow({size:16})}
+                  </span>
+                </div>
+              </button>`)}
+          </div>
+
+          <footer class="mt-12 pt-6 border-t border-rule text-center text-xs text-softink">
+            Made by the HPHS Shoreline · <a href="#/" class="underline hover:text-ink">Games Hub</a>
+          </footer>
+        </main>
+      </div>`;
+  }
+
+  function App() {
+    const [route, navigate] = useHashRoute();
+    if (route === 'dailyword')   return html`<${DailyWord}   navigate=${navigate}/>`;
+    if (route === 'crossword')   return html`<${Crossword}   navigate=${navigate}/>`;
+    if (route === 'connections') return html`<${Connections} navigate=${navigate}/>`;
+    return html`<${Hub} navigate=${navigate}/>`;
+  }
+
+  ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script>
+</body>
+</html>
